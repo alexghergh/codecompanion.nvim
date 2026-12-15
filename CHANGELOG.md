@@ -1,5 +1,24 @@
 # Changelog
 
+## [20.0.0](https://github.com/alexghergh/codecompanion.nvim/compare/v19.27.0...v20.0.0) (2026-12-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* **adapters:** change openai and gemini defaults amongst others ([#3431](https://github.com/alexghergh/codecompanion.nvim/issues/3431))
+* drop support for nvim-0.11 ([#3429](https://github.com/alexghergh/codecompanion.nvim/issues/3429))
+* **tools:** new `edit_file` tool ([#3427](https://github.com/alexghergh/codecompanion.nvim/issues/3427))
+
+### Features
+
+* **tools:** new `edit_file` tool ([#3427](https://github.com/alexghergh/codecompanion.nvim/issues/3427)) ([bb56cb6](https://github.com/alexghergh/codecompanion.nvim/commit/bb56cb6ccf758e6467b781a888c65ccb665247c1))
+
+
+### Code Refactoring
+
+* **adapters:** change openai and gemini defaults amongst others ([#3431](https://github.com/alexghergh/codecompanion.nvim/issues/3431)) ([e97d060](https://github.com/alexghergh/codecompanion.nvim/commit/e97d060eafd276086d8391dacc4d8f8f65021608))
+* drop support for nvim-0.11 ([#3429](https://github.com/alexghergh/codecompanion.nvim/issues/3429)) ([174862f](https://github.com/alexghergh/codecompanion.nvim/commit/174862fb26ab4a3daf2bc2bee211b89e59386e47))
+
 ## [19.27.0](https://github.com/olimorris/codecompanion.nvim/compare/v19.26.0...v19.27.0) (2026-10-01)
 
 
