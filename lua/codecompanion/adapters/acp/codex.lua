@@ -29,6 +29,7 @@ return {
     protocolVersion = 1,
     clientCapabilities = {
       fs = { readTextFile = true, writeTextFile = true },
+      session = { compaction = vim.empty_dict() },
     },
     clientInfo = {
       name = "CodeCompanion.nvim",
