@@ -32,7 +32,20 @@ function M.restore_session(chat, updates)
     end
   end
 
-  for _, replayed in ipairs(updates) do
+  -- Keep only the visible history from the last compaction onwards, rather than the full
+  -- agent history. Only parent completed compactions are considered, not sub-agents'.
+  local first = 1
+  for i = #updates, 1, -1 do
+    local replayed = updates[i]
+    local update = replayed.update
+    if not replayed.session_id and update.sessionUpdate == "compaction_update" and update.status == "completed" then
+      first = i + 1
+      break
+    end
+  end
+
+  for i = first, #updates do
+    local replayed = updates[i]
     local update = replayed.update
     local kind = update.sessionUpdate
 

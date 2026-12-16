@@ -507,6 +507,33 @@ T["ACPHandler"]["handles no connection"] = function()
   h.eq("\\cost", result.content)
 end
 
+T["ACPHandler"]["updates each compaction on its own line"] = function()
+  local result = child.lua([[
+    local chat = h.setup_chat_buffer()
+    chat.acp_connection = mocks_acp.new()
+    local handler = require("codecompanion.interactions.chat.acp.handler").new(chat)
+    handler:create_and_send_prompt({ messages = { { type = "text", text = "Hello" } } })
+
+    local function update(id, status)
+      _G.last_prompt_request:handle_session_update({
+        sessionUpdate = "compaction_update",
+        compactionId = id,
+        status = status,
+      })
+      return vim.tbl_filter(function(line)
+        return line:find("Compact", 1, true)
+      end, h.get_buf_lines(chat.bufnr))
+    end
+
+    local running = update("c1", "in_progress")
+    update("c1", "completed")
+    return { running = running, finished = update("c2", "failed") }
+  ]])
+
+  h.eq({ "Compacting the conversation" }, result.running)
+  h.eq({ "Compacted the conversation", "Compaction failed" }, result.finished)
+end
+
 T["ACPHandler"]["Edited Files"] = new_set()
 
 T["ACPHandler"]["Edited Files"]["fires FileEdited when an edit tool call completes"] = function()

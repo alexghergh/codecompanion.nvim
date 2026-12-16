@@ -66,6 +66,10 @@ function PromptBuilder:on_plan(fn)
   self.handlers.plan = fn
   return self
 end
+function PromptBuilder:on_compaction(fn)
+  self.handlers.compaction = fn
+  return self
+end
 function PromptBuilder:on_complete(fn)
   self.handlers.complete = fn
   return self
@@ -190,6 +194,10 @@ function PromptBuilder:handle_session_update(params)
   elseif params.sessionUpdate == "plan" then
     if self.handlers.plan then
       self.handlers.plan(params.entries or {})
+    end
+  elseif params.sessionUpdate == "compaction_update" then
+    if self.handlers.compaction then
+      self.handlers.compaction(params)
     end
   elseif params.sessionUpdate == "tool_call" then
     if self.handlers.tool_call then

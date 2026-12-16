@@ -222,6 +222,9 @@ function ACPHandler:create_and_send_prompt(payload)
     :on_tool_update(function(tool_call)
       self:process_tool_call(tool_call)
     end)
+    :on_compaction(function(update)
+      self:process_compaction(update)
+    end)
     :on_permission_request(function(request)
       self.chat.acp_permissions:push(request)
     end)
@@ -331,6 +334,29 @@ function ACPHandler:_update_tool_call_line(opts)
     log:debug("[ACP::Handler] Failed to update tool call line for toolCallId %s", opts.id)
   end
   return is_updated
+end
+
+local compaction_labels = {
+  in_progress = "Compacting the conversation",
+  completed = "Compacted the conversation",
+  failed = "Compaction failed",
+  cancelled = "Compaction cancelled",
+}
+
+---Show each compaction on one line as its status changes
+---@param update table
+---@return nil
+function ACPHandler:process_compaction(update)
+  local summary = compaction_labels[update.status]
+  if not summary or type(update.compactionId) ~= "string" then
+    return
+  end
+
+  local id = "compaction:" .. update.compactionId
+  local status = update.status == "cancelled" and "failed" or update.status
+  if not self:_update_tool_call_line({ id = id, status = status, summary = summary }) then
+    self.ui_state[id] = tool_calls.write(self.chat, { status = status, summary = summary })
+  end
 end
 
 ---Output tool call to the chat

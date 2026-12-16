@@ -40,6 +40,27 @@ T["ACP Render"]["restores an agent reply with the buffer ready for input"] = fun
   h.eq({ "## foo", "", "hello", "", "## assistant", "", "hi there", "", "## foo", "", "" }, result.lines)
 end
 
+T["ACP Render"]["restores messages after the last completed compaction"] = function()
+  local lines = child.lua([[
+    local function compaction(id, status)
+      return { update = { sessionUpdate = "compaction_update", compactionId = id, status = status } }
+    end
+
+    require("codecompanion.interactions.chat.acp.render").restore_session(_G.chat, {
+      { update = { sessionUpdate = "user_message_chunk", content = { type = "text", text = "first" } } },
+      compaction("c1", "completed"),
+      { update = { sessionUpdate = "user_message_chunk", content = { type = "text", text = "second" } } },
+      compaction("c2", "completed"),
+      { update = { sessionUpdate = "user_message_chunk", content = { type = "text", text = "third" } } },
+      compaction("c3", "failed"),
+      { update = { sessionUpdate = "agent_message_chunk", content = { type = "text", text = "reply" } } },
+    })
+    return h.get_buf_lines(_G.chat.bufnr)
+  ]])
+
+  h.eq({ "## foo", "", "third", "", "## assistant", "", "reply", "", "## foo", "", "" }, lines)
+end
+
 T["ACP Render"]["restores the subagents a session started, as clearing the chat would wipe them"] = function()
   local result = child.lua([[
     local connection = { session_id = "sess_parent", chat = _G.chat }
