@@ -391,6 +391,15 @@ Chat.MESSAGE_TYPES = {
   USER_MESSAGE = "user_message",
 }
 
+---Keep Markdown injections local to the range being parsed in the chat.
+---@return string
+local function chat_markdown_injections()
+  local paths = vim.treesitter.query.get_files("markdown", "injections")
+  local query = table.concat(vim.tbl_map(require("codecompanion.utils.files").read, paths), "\n")
+  -- One combined injection makes Neovim scan the entire chat even when concealing a single line.
+  return (query:gsub("%(#set! injection%.combined%)", ""))
+end
+
 ---Initiate the Tree-sitter parsers used in the chat
 ---@param chat CodeCompanion.Chat
 ---@return boolean
@@ -407,7 +416,9 @@ local function init_parsers(chat)
   end
 
   -- Last, so Neovim's cached parser for the buffer is the one the highlighter reuses rather than duplicates
-  local ok, markdown = pcall(vim.treesitter.get_parser, chat.bufnr, "markdown")
+  local ok, markdown = pcall(vim.treesitter.get_parser, chat.bufnr, "markdown", {
+    injections = { markdown = chat_markdown_injections() },
+  })
   if not ok or not markdown then
     log:error("[chat::init::new] Could not find the Markdown Tree-sitter parser")
     return false
