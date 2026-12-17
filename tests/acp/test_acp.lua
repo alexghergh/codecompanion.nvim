@@ -406,7 +406,31 @@ T["ACP Connection"]["load_session overrides the working directory for one load o
   h.eq({ "/other/project", result.cwd }, result.directories)
 end
 
-T["ACP Connection"]["falls back to session/new if session/load fails"] = function()
+T["ACP Connection"]["load_session reports failure without creating a new session"] = function()
+  local result = child.lua([[
+    local connection = create_init_connection()
+    connection.adapter_modified = test_adapter
+    connection._initialized = true
+    connection._authenticated = true
+    connection._agent_info = { agentCapabilities = { loadSession = true } }
+    local calls = {}
+    function connection:send_rpc_request(request)
+      table.insert(calls, request.method)
+      if request.method == "session/new" then
+        return { sessionId = "new-session" }
+      end
+    end
+
+    local ok = connection:load_session("missing")
+    return { ok = ok, calls = calls, session_id = connection.session_id }
+  ]])
+
+  h.eq(false, result.ok)
+  h.eq({ "session/load" }, result.calls)
+  h.eq(nil, result.session_id)
+end
+
+T["ACP Connection"]["falls back to session/new if session/load fails during startup"] = function()
   local result = child.lua([[
     local calls = {}
     local connection = create_init_connection()

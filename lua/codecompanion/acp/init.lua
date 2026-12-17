@@ -616,6 +616,11 @@ function Connection:_establish_session(load_cwd)
   end
 
   if not self.session_id or not can_load then
+    -- Only startup can fall back to a new session. An explicit load must restore the requested session.
+    if self._loading_session then
+      return false
+    end
+
     local new_session = self:send_rpc_request({ method = METHODS.SESSION_NEW, params = session_args })
     if not new_session or not new_session.sessionId then
       log:error("[acp::_establish_session] Failed to create session")
