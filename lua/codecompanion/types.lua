@@ -7,6 +7,7 @@
 
 ---@class ACP.sessionCapabilities
 ---@field close? table|nil
+---@field delete? table|nil
 ---@field list? table|nil
 ---@field systemPrompt? { mode?: { override?: table } }|nil
 

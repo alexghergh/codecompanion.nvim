@@ -389,11 +389,43 @@ function Connection:can_close_session()
   return type(session_capabilities) == "table" and type(session_capabilities.close) == "table"
 end
 
+---Check if the agent supports session/delete
+---@return boolean
+function Connection:can_delete_session()
+  local capabilities = self._agent_info and self._agent_info.agentCapabilities
+  local session_capabilities = capabilities and capabilities.sessionCapabilities
+  return type(session_capabilities) == "table" and type(session_capabilities.delete) == "table"
+end
+
 ---Check if the agent supports session/load
 ---@return boolean
 function Connection:can_load_session()
   return self._agent_info and self._agent_info.agentCapabilities and self._agent_info.agentCapabilities.loadSession
     or false
+end
+
+---Ask the agent to delete a session from its history
+---@param session_id string
+---@return boolean success
+function Connection:session_delete(session_id)
+  if not self:is_ready() or not self:can_delete_session() then
+    return false
+  end
+
+  local result = self:send_rpc_request({
+    method = METHODS.SESSION_DELETE,
+    params = { sessionId = session_id },
+    timeout = self.adapter_modified.defaults.timeout or TIMEOUTS.DEFAULT,
+  })
+  if not result then
+    return false
+  end
+
+  self._session_config_options[session_id] = nil
+  if self.session_id == session_id then
+    self:use_session(nil)
+  end
+  return true
 end
 
 ---List previous sessions from the agent
