@@ -74,6 +74,20 @@ T["Title"]["keeps the winbar with the chat when its window shows another buffer"
   h.expect_match(result.back, "^ CodeCompanion.nvim")
 end
 
+T["Title"]["tracks the user header below the title when opening and clearing a chat"] = function()
+  for _, show_settings in ipairs({ false, true }) do
+    local headers = child.lua([[
+      local chat = h.setup_chat_buffer({
+        display = { chat = { title = { position = "buffer" }, show_settings = ... } },
+      })
+      local initial = h.get_buf_lines(chat.bufnr)[chat.header_line]
+      chat:clear()
+      return { initial, h.get_buf_lines(chat.bufnr)[chat.header_line] }
+    ]], { show_settings })
+    h.eq({ "## foo", "## foo" }, headers)
+  end
+end
+
 T["Title"]["replaces the H1 in place when the title changes"] = function()
   local result = child.lua([[
     _G.chat = h.setup_chat_buffer({ display = { chat = { title = { position = "buffer" } } } })

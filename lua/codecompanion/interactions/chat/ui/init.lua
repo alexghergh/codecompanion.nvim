@@ -629,6 +629,10 @@ function UI:render(context, messages, opts)
   -- for scenarios where there is no user prompt
   if opts.force_header or (vim.tbl_isempty(messages) or not helpers.has_user_messages(messages)) then
     log:trace("Setting the header for the chat buffer")
+    if not self.input then
+      local chat = require("codecompanion.interactions.chat").buf_get_chat(self.chat_bufnr)
+      chat.header_line = #lines + 1
+    end
     self:set_header(lines, self.roles.user)
     spacer()
   else
