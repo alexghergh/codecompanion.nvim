@@ -383,6 +383,29 @@ T["ACP Connection"]["use_session restores the model of the session it switches b
   h.eq("opus", result)
 end
 
+T["ACP Connection"]["load_session overrides the working directory for one load only"] = function()
+  local result = child.lua([[
+    local connection = create_init_connection()
+    connection.adapter_modified = test_adapter
+    connection._initialized = true
+    connection._authenticated = true
+    connection._agent_info = { agentCapabilities = { loadSession = true } }
+    local directories = {}
+    function connection:send_rpc_request(request)
+      assert(request.method == "session/load")
+      table.insert(directories, request.params.cwd)
+      return {}
+    end
+
+    local cwd = vim.fn.getcwd()
+    connection:load_session("first", { cwd = "/other/project" })
+    connection:load_session("second")
+    return { cwd = cwd, directories = directories }
+  ]])
+
+  h.eq({ "/other/project", result.cwd }, result.directories)
+end
+
 T["ACP Connection"]["falls back to session/new if session/load fails"] = function()
   local result = child.lua([[
     local calls = {}

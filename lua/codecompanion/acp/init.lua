@@ -477,7 +477,7 @@ end
 
 ---Load an existing session by ID
 ---@param session_id string
----@param opts? { on_session_update?: fun(update: table, opts?: { session_id: string }) }
+---@param opts? { cwd?: string, on_session_update?: fun(update: table, opts?: { session_id: string }) }
 ---@return boolean success
 function Connection:load_session(session_id, opts)
   opts = opts or {}
@@ -492,7 +492,7 @@ function Connection:load_session(session_id, opts)
   self._loading_session = true
   self._on_session_update = opts.on_session_update
 
-  if not self:_establish_session() then
+  if not self:_establish_session(opts.cwd) then
     self.session_id = nil
     self._loading_session = nil
     self._on_session_update = nil
@@ -577,8 +577,9 @@ function Connection:_build_system_prompt()
 end
 
 ---Create or load a session
+---@param load_cwd? string
 ---@return boolean success
-function Connection:_establish_session()
+function Connection:_establish_session(load_cwd)
   local can_load = self._agent_info
     and self._agent_info.agentCapabilities
     and self._agent_info.agentCapabilities.loadSession
@@ -605,7 +606,7 @@ function Connection:_establish_session()
   if self.session_id and can_load then
     local loaded_session = self:send_rpc_request({
       method = METHODS.SESSION_LOAD,
-      params = vim.tbl_extend("force", session_args, { sessionId = self.session_id }),
+      params = vim.tbl_extend("force", session_args, { sessionId = self.session_id, cwd = load_cwd }),
     })
     if loaded_session then
       apply_session_metadata({ session_data = loaded_session, source = "Loaded session" })
