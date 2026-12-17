@@ -429,7 +429,7 @@ function Connection:session_delete(session_id)
 end
 
 ---List previous sessions from the agent
----@param opts? { max_sessions?: number }
+---@param opts? { max_sessions?: number, cwd?: string|false } Set cwd to false to list sessions across all directories
 ---@return table[] sessions Array of SessionInfo objects
 function Connection:session_list(opts)
   opts = opts or {}
@@ -440,18 +440,18 @@ function Connection:session_list(opts)
     return {}
   end
 
+  local cwd
+  if opts.cwd ~= false then
+    cwd = opts.cwd or vim.fn.getcwd()
+  end
+
   local all_sessions = {}
   local cursor = nil
 
   repeat
-    local params = { cwd = vim.fn.getcwd() }
-    if cursor then
-      params.cursor = cursor
-    end
-
     local result = self:send_rpc_request({
       method = METHODS.SESSION_LIST,
-      params = params,
+      params = { cwd = cwd, cursor = cursor },
       timeout = self.adapter_modified.defaults.timeout or TIMEOUTS.DEFAULT,
     })
     if not result then
