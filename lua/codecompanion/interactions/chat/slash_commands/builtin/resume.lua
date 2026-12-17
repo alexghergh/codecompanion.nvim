@@ -39,8 +39,9 @@ end
 
 ---Format a session for display in the picker
 ---@param session table SessionInfo
+---@param opts { show_cwd: boolean }
 ---@return string
-local function format_session(session)
+local function format_session(session, opts)
   local parts = {}
 
   if session.updatedAt then
@@ -48,6 +49,10 @@ local function format_session(session)
     if ts then
       table.insert(parts, "(" .. utils.make_relative(ts) .. ")")
     end
+  end
+
+  if opts.show_cwd and type(session.cwd) == "string" and session.cwd ~= "" then
+    table.insert(parts, "[" .. vim.fn.pathshorten(vim.fn.fnamemodify(session.cwd, ":~")) .. "]")
   end
 
   if session.title then
@@ -68,11 +73,26 @@ local function has_user_messages(chat)
 end
 
 ---@param chat CodeCompanion.Chat
----@param selected table The session the user picked
+---@param opts { session: table, restore_cwd?: string }
 ---@return nil
-local function load_session(chat, selected)
+local function load_session(chat, opts)
+  local selected = opts.session
+  local cwd = opts.restore_cwd
+  if cwd == "current" then
+    cwd = nil
+  elseif cwd == "session" then
+    cwd = selected.cwd
+    if type(cwd) ~= "string" or cwd == "" then
+      return utils.notify("The agent did not report a session directory", vim.log.levels.ERROR)
+    end
+  end
+  if cwd and vim.fn.isabsolutepath(cwd) == 0 then
+    return utils.notify("The restore directory must be an absolute path", vim.log.levels.ERROR)
+  end
+
   local updates = {}
   local ok = chat.acp_connection:load_session(selected.sessionId, {
+    cwd = cwd,
     on_session_update = function(update, opts)
       table.insert(updates, { update = update, session_id = opts and opts.session_id })
     end,
@@ -102,13 +122,15 @@ local function load_session(chat, selected)
 end
 
 ---@param chat CodeCompanion.Chat
----@param sessions table[]
+---@param opts { sessions: table[], show_cwd: boolean, restore_cwd?: string }
 ---@return nil
-local function pick_session(chat, sessions)
-  local choices = vim.tbl_map(format_session, sessions)
+local function pick_session(chat, opts)
+  local choices = vim.tbl_map(function(session)
+    return format_session(session, opts)
+  end, opts.sessions)
 
   vim.ui.select(choices, {
-    prompt = "Resume Session",
+    prompt = opts.show_cwd and "Resume Session (all directories)" or "Resume Session",
     kind = "codecompanion.nvim",
   }, function(_, idx)
     if not idx then
@@ -119,7 +141,7 @@ local function pick_session(chat, sessions)
       return utils.notify("A session can't be resumed while a request is in progress", vim.log.levels.WARN)
     end
 
-    load_session(chat, sessions[idx])
+    load_session(chat, { session = opts.sessions[idx], restore_cwd = opts.restore_cwd })
   end)
 end
 
@@ -142,14 +164,16 @@ function SlashCommand:execute()
     return utils.notify("The /resume command must be called before submitting any messages", vim.log.levels.WARN)
   end
 
-  if not Chat.acp_connection then
-    return utils.notify("No ACP connection available", vim.log.levels.WARN)
+  local opts = self.config.opts or {}
+  if opts.cwd and vim.fn.isabsolutepath(opts.cwd) == 0 then
+    return utils.notify("The session filter must be an absolute path", vim.log.levels.ERROR)
   end
 
   -- Inside a coroutine the connection yields for the agent's reply, rather than blocking the editor
   async.sync(function()
     local listed = Chat.acp_connection:session_list({
-      max_sessions = (self.config.opts and self.config.opts.max_sessions) or 500,
+      cwd = opts.cwd,
+      max_sessions = opts.max_sessions,
     })
 
     if #listed == 0 then
@@ -158,7 +182,7 @@ function SlashCommand:execute()
 
     -- Scheduled so the load runs outside this coroutine and blocks, keeping the user from submitting over it
     vim.schedule(function()
-      pick_session(Chat, listed)
+      pick_session(Chat, { sessions = listed, show_cwd = opts.cwd == false, restore_cwd = opts.restore_cwd })
     end)
   end)()
 end
