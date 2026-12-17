@@ -2081,6 +2081,58 @@ function Chat:get_codeblock()
   return parser.codeblock(self, cursor)
 end
 
+---Restore an ACP session by ID before the first turn, asking before discarding a draft.
+---@param opts { session_id: string, cwd?: string, title?: string }
+---@return boolean success
+function Chat:load_acp_session(opts)
+  local connection = self.acp_connection
+  if not connection or not connection:can_load_session() then
+    utils.notify("This agent does not support loading sessions", vim.log.levels.WARN)
+    return false
+  end
+  if self.current_request or self._turn_in_progress then
+    utils.notify("A session can't be resumed while a request is in progress", vim.log.levels.WARN)
+    return false
+  end
+  if self.cycle > 1 then
+    utils.notify("A session can only be resumed before submitting any messages", vim.log.levels.WARN)
+    return false
+  end
+  if opts.cwd and vim.fn.isabsolutepath(opts.cwd) == 0 then
+    utils.notify("The restore directory must be an absolute path", vim.log.levels.ERROR)
+    return false
+  end
+  if self.prompt:has_draft() and vim.fn.confirm("Discard unsent text and resume this session?", "&Yes\n&No", 2) ~= 1 then
+    return false
+  end
+
+  local updates = {}
+  local ok = connection:load_session(opts.session_id, {
+    cwd = opts.cwd,
+    on_session_update = function(update, source)
+      table.insert(updates, { update = update, session_id = source and source.session_id })
+    end,
+  })
+  if not ok then
+    utils.notify("Failed to load session", vim.log.levels.ERROR)
+    return false
+  end
+
+  require("codecompanion.interactions.chat.acp.commands").link_buffer_to_session(self.bufnr, connection.session_id)
+  require("codecompanion.interactions.chat.acp.render").restore_session(self, updates)
+  if opts.title then
+    self:set_title(opts.title)
+  end
+  utils.fire("ACPChatRestored", {
+    bufnr = self.bufnr,
+    id = self.id,
+    session_id = connection.session_id,
+    title = self.title,
+  })
+  utils.notify("Resumed session: " .. (opts.title or opts.session_id), vim.log.levels.INFO)
+  return true
+end
+
 ---Clear the chat buffer
 ---@return nil
 function Chat:clear()
