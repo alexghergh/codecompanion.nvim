@@ -73,55 +73,6 @@ local function has_user_messages(chat)
 end
 
 ---@param chat CodeCompanion.Chat
----@param opts { session: table, restore_cwd?: string }
----@return nil
-local function load_session(chat, opts)
-  local selected = opts.session
-  local cwd = opts.restore_cwd
-  if cwd == "current" then
-    cwd = nil
-  elseif cwd == "session" then
-    cwd = selected.cwd
-    if type(cwd) ~= "string" or cwd == "" then
-      return utils.notify("The agent did not report a session directory", vim.log.levels.ERROR)
-    end
-  end
-  if cwd and vim.fn.isabsolutepath(cwd) == 0 then
-    return utils.notify("The restore directory must be an absolute path", vim.log.levels.ERROR)
-  end
-
-  local updates = {}
-  local ok = chat.acp_connection:load_session(selected.sessionId, {
-    cwd = cwd,
-    on_session_update = function(update, opts)
-      table.insert(updates, { update = update, session_id = opts and opts.session_id })
-    end,
-  })
-
-  if ok then
-    local acp_commands = require("codecompanion.interactions.chat.acp.commands")
-    acp_commands.link_buffer_to_session(chat.bufnr, chat.acp_connection.session_id)
-
-    require("codecompanion.interactions.chat.acp.render").restore_session(chat, updates)
-
-    if selected.title then
-      chat:set_title(selected.title)
-    end
-
-    utils.fire("ACPChatRestored", {
-      bufnr = chat.bufnr,
-      id = chat.id,
-      session_id = chat.acp_connection.session_id,
-      title = chat.title,
-    })
-
-    utils.notify("Resumed session: " .. (selected.title or selected.sessionId), vim.log.levels.INFO)
-  else
-    utils.notify("Failed to load session", vim.log.levels.ERROR)
-  end
-end
-
----@param chat CodeCompanion.Chat
 ---@param opts { sessions: table[], show_cwd: boolean, restore_cwd?: string }
 ---@return nil
 local function pick_session(chat, opts)
@@ -137,15 +88,18 @@ local function pick_session(chat, opts)
       return
     end
 
-    if chat.current_request then
-      return utils.notify("A session can't be resumed while a request is in progress", vim.log.levels.WARN)
+    local selected = opts.sessions[idx]
+    local cwd = opts.restore_cwd
+    if cwd == "current" then
+      cwd = nil
+    elseif cwd == "session" then
+      cwd = selected.cwd
+      if type(cwd) ~= "string" or cwd == "" then
+        return utils.notify("The agent did not report a session directory", vim.log.levels.ERROR)
+      end
     end
 
-    if chat.prompt:has_draft() and vim.fn.confirm("Discard unsent text and resume this session?", "&Yes\n&No", 2) ~= 1 then
-      return
-    end
-
-    load_session(chat, { session = opts.sessions[idx], restore_cwd = opts.restore_cwd })
+    chat:load_acp_session({ session_id = selected.sessionId, cwd = cwd, title = selected.title })
   end)
 end
 

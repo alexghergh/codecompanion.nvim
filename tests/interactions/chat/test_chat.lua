@@ -983,6 +983,81 @@ T["Chat"]["updates the float's border title when the title is set"] = function()
   h.eq({ { " Explaining the parser " } }, title)
 end
 
+T["Chat"]["load_acp_session"] = new_set({
+  hooks = {
+    pre_case = function()
+      child.lua([[
+        chat.adapter = require("tests.config").adapters.acp.test_acp
+        connection = require("codecompanion.acp").new({ adapter = chat.adapter, chat = chat })
+        chat.acp_connection = connection
+        connection._agent_info = { agentCapabilities = { loadSession = true } }
+        connection.adapter_modified.defaults = { system_prompt = false }
+        function connection:is_ready() return true end
+        vim.api.nvim_create_autocmd("User", {
+          pattern = "CodeCompanionACPChatRestored",
+          callback = function(event) restored = event.data end,
+        })
+      ]])
+    end,
+  },
+})
+
+T["Chat"]["load_acp_session"]["restores a session by ID without listing sessions"] = function()
+  local result = child.lua([[
+    function connection:send_rpc_request(request)
+      assert(request.method == "session/load")
+      local function replay(id, update)
+        self:handle_rpc_message(vim.json.encode({
+          jsonrpc = "2.0", method = "session/update", params = { sessionId = id, update = update },
+        }))
+      end
+      replay("parent", { sessionUpdate = "user_message_chunk", content = { type = "text", text = "Review" } })
+      replay("parent", { sessionUpdate = "subagent_update", sessionId = "worker", title = "Check tests" })
+      replay("worker", { sessionUpdate = "agent_message_chunk", content = { type = "text", text = "Passed" } })
+      return {}
+    end
+
+    local ok = chat:load_acp_session({ session_id = "parent", title = "Review tests" })
+    local commands = require("codecompanion.interactions.chat.acp.commands")
+    return {
+      ok = ok,
+      linked = commands.get_buffer_for_session("parent") == chat.bufnr,
+      lines = h.get_buf_lines(chat.bufnr),
+      transcript = chat.subagents.worker.transcript,
+      restored = restored,
+    }
+  ]])
+  h.eq(true, result.ok)
+  h.eq(true, result.linked)
+  h.expect_tbl_contains("Review", result.lines)
+  h.eq({ { type = "message", text = "Passed" } }, result.transcript)
+  h.eq("parent", result.restored.session_id)
+  h.eq("Review tests", result.restored.title)
+end
+
+T["Chat"]["load_acp_session"]["keeps the draft when the agent fails to load the session"] = function()
+  local ok = child.lua([[
+    chat.prompt:add({ content = "Keep this" })
+    vim.fn.confirm = function() return 1 end
+    function connection:send_rpc_request() attempted = true end
+    return chat:load_acp_session({ session_id = "missing" })
+  ]])
+  h.eq(false, ok)
+  h.eq(true, child.lua_get([[attempted]]))
+  h.eq(true, child.lua_get([[chat.prompt:has_draft()]]))
+  h.eq(vim.NIL, child.lua_get([[restored]]))
+end
+
+T["Chat"]["load_acp_session"]["leaves an active request alone"] = function()
+  local ok = child.lua([[
+    chat.current_request = {}
+    function connection:send_rpc_request() attempted = true end
+    return chat:load_acp_session({ session_id = "another" })
+  ]])
+  h.eq(false, ok)
+  h.eq(vim.NIL, child.lua_get([[attempted]]))
+end
+
 T["Chat"]["btw"] = new_set()
 
 T["Chat"]["btw"]["stores the message on the chat object"] = function()

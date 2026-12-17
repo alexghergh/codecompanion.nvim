@@ -19,6 +19,9 @@ local T = MiniTest.new_set({
               { sessionId = "two", title = "Review", cwd = "/work/second" },
             }
           end
+          function connection:can_load_session()
+            return true
+          end
           function connection:load_session(id, request)
             result.id = id
             result.cwd = request.cwd
