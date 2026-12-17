@@ -3,6 +3,7 @@ return {
   AUTHENTICATE = "authenticate",
   SESSION_CANCEL = "session/cancel",
   SESSION_CLOSE = "session/close",
+  SESSION_DELETE = "session/delete",
   SESSION_LIST = "session/list",
   SESSION_LOAD = "session/load",
   SESSION_NEW = "session/new",

@@ -306,6 +306,30 @@ T["ACP Connection"]["session_list clears a title the agent sent as null"] = func
   h.eq("Fix the parser", result.titled_title)
 end
 
+T["ACP Connection"]["session_delete clears the active session only after deleting it"] = function()
+  local result = child.lua([[
+    local connection = create_init_connection()
+    connection.adapter_modified = test_adapter
+    connection._initialized = true
+    connection._authenticated = true
+    connection._agent_info = { agentCapabilities = { sessionCapabilities = { delete = {} } } }
+    connection:use_session("active")
+
+    local function delete(session_id, response)
+      function connection:send_rpc_request(request)
+        assert(request.method == "session/delete" and request.params.sessionId == session_id)
+        return response
+      end
+      local ok = connection:session_delete(session_id)
+      return { ok = ok, active = connection.session_id }
+    end
+
+    return { delete("active", nil), delete("other", {}), delete("active", {}) }
+  ]])
+
+  h.eq({ { ok = false, active = "active" }, { ok = true, active = "active" }, { ok = true } }, result)
+end
+
 T["ACP Connection"]["use_session restores the model of the session it switches back to"] = function()
   local result = child.lua([[
     local connection = create_init_connection()
