@@ -7,7 +7,7 @@ local diff = vim.text.diff or vim.diff
 local fmt = string.format
 
 local CONSTANTS = {
-  MAX_DETAIL_LENGTH = 100,
+  MAX_DETAIL_LENGTH = 150,
   NS_TOOL_CALLS = api.nvim_create_namespace("CodeCompanion-tool_calls"),
 }
 
