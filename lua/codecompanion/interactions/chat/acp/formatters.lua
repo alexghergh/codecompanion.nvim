@@ -22,7 +22,6 @@ local tool_calls = require("codecompanion.interactions.chat.ui.tool_calls")
 
 local M = {}
 
-local MAX_TITLE = 60
 local MAX_TEXT = 100
 
 ---Normalize a path relative to cwd
@@ -132,10 +131,6 @@ local function parse_title(title)
   end
 
   title = title:gsub("%s+$", "")
-  if #title > MAX_TITLE then
-    title = title:sub(1, MAX_TITLE - 3) .. "..."
-  end
-
   return title ~= "" and title or "Tool call"
 end
 
