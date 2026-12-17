@@ -124,7 +124,7 @@ local function parse_title(title)
   title = title:gsub("%s*=>.*$", ""):gsub("%s*—.*$", "")
 
   local before_colon = title:match("^%s*([^:]+)%s*:")
-  if before_colon and #before_colon < 40 then
+  if before_colon and #before_colon < 40 and not before_colon:find("%s") then
     local after_colon = title:match("^%s*[^:]+%s*:%s*(.+)")
     if not (after_colon and (after_colon:match("^//") or after_colon:match("^https?://"))) then
       title = before_colon
