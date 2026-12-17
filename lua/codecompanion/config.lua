@@ -567,6 +567,8 @@ If you are providing code changes, use the edit_file tool (if available to you) 
           opts = {
             contains_code = false,
             max_sessions = 500,
+            cwd = nil, -- ACP: list sessions in the current directory, an absolute path, or all directories (false)
+            restore_cwd = "current", -- ACP: "current", "session", or an absolute path
           },
         },
         ["rules"] = {
