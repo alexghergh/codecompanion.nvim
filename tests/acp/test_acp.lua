@@ -306,6 +306,31 @@ T["ACP Connection"]["session_list clears a title the agent sent as null"] = func
   h.eq("Fix the parser", result.titled_title)
 end
 
+T["ACP Connection"]["session_list keeps the same directory filter across pages"] = function()
+  local result = child.lua([[
+    local connection = create_init_connection()
+    connection.adapter_modified = test_adapter
+    connection._initialized = true
+    connection._authenticated = true
+    local pages = {}
+    function connection:send_rpc_request(request)
+      table.insert(pages, request.params)
+      if not request.params.cursor then
+        vim.cmd("lcd ..")
+        return { nextCursor = "next" }
+      end
+      return {}
+    end
+
+    local cwd = vim.fn.getcwd()
+    connection:session_list()
+    connection:session_list({ cwd = false })
+    return { cwd = cwd, pages = pages }
+  ]])
+
+  h.eq({ { cwd = result.cwd }, { cwd = result.cwd, cursor = "next" }, {}, { cursor = "next" } }, result.pages)
+end
+
 T["ACP Connection"]["session_delete clears the active session only after deleting it"] = function()
   local result = child.lua([[
     local connection = create_init_connection()
