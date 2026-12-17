@@ -174,7 +174,7 @@ T["Adapter UI"]["select_model marks the current ACP model and returns the picked
     return picked
   ]])
 
-  h.eq({ "* Default - Sonnet", "  Opus" }, result.labels)
+  h.eq({ "* Default - Sonnet (default)", "  Opus (opus)" }, result.labels)
   h.eq("opus", result.model_id)
 end
 

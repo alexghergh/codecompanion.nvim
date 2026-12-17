@@ -142,8 +142,12 @@ function M.select_model(opts)
     prompt = "Select Model",
     kind = "codecompanion.nvim",
     format_item = function(model)
-      return (get_model_id(model) == current_id and "* " or "  ")
-        .. get_model_label({ model = model, adapter = opts.adapter })
+      local id = get_model_id(model)
+      local label = get_model_label({ model = model, adapter = opts.adapter })
+      if not label:find(id, 1, true) then
+        label = fmt("%s (%s)", label, id)
+      end
+      return (id == current_id and "* " or "  ") .. label
     end,
   }, function(model)
     opts.on_choice(model and get_model_id(model))
