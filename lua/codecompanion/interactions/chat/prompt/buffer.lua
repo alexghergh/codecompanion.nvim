@@ -164,7 +164,7 @@ function BufferPrompt:restore_queued() end
 ---Write the user's header for their next message
 ---@return { tokens_row: number }
 function BufferPrompt:start_next_message()
-  self.chat:add_buf_message({ role = config.constants.USER_ROLE, content = "" })
+  self.chat:add_buf_message({ role = config.constants.USER_ROLE, content = "" }, { force_role = true })
   self.chat.header_line = (self.chat.builder.state.current_header_line or 0) + 1
   return { tokens_row = self.chat.header_line }
 end

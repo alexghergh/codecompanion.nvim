@@ -2036,7 +2036,10 @@ end
 function Chat:ready_for_input(opts)
   opts = opts or {}
 
-  if not opts.auto_submit and self._last_role ~= config.constants.USER_ROLE then
+  if
+    not opts.auto_submit
+    and (self._last_role ~= config.constants.USER_ROLE or self.status == CONSTANTS.STATUS_CANCELLING)
+  then
     self.cycle = self.cycle + 1
 
     local next_message = self.prompt:start_next_message()
