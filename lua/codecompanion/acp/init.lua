@@ -336,11 +336,21 @@ function Connection:ensure_session()
   return self:_open_session()
 end
 
+---@param connection CodeCompanion.ACP.Connection
+---@param session_id? string
+local function set_session_id(connection, session_id)
+  if connection.chat and connection.session_id ~= session_id then
+    connection.chat.usage = nil
+    connection.chat.tokens = nil
+  end
+  connection.session_id = session_id
+end
+
 ---Prompt through a different session on this connection, or a new one when `session_id` is nil
 ---@param session_id? string
 ---@return nil
 function Connection:use_session(session_id)
-  self.session_id = session_id
+  set_session_id(self, session_id)
   self._config_options = self._session_config_options[session_id] or {}
 end
 
@@ -487,13 +497,13 @@ function Connection:load_session(session_id, opts)
     return false
   end
 
-  self.session_id = session_id
+  set_session_id(self, session_id)
   self.subagents:forget()
   self._loading_session = true
   self._on_session_update = opts.on_session_update
 
   if not self:_establish_session(opts.cwd) then
-    self.session_id = nil
+    set_session_id(self, nil)
     self._loading_session = nil
     self._on_session_update = nil
     self.subagents:forget()
@@ -626,7 +636,7 @@ function Connection:_establish_session(load_cwd)
       log:error("[acp::_establish_session] Failed to create session")
       return false
     end
-    self.session_id = new_session.sessionId
+    set_session_id(self, new_session.sessionId)
     apply_session_metadata({ session_data = new_session, source = "New session" })
   end
 
@@ -908,7 +918,14 @@ local DISPATCH = {
       end
     elseif update and update.sessionUpdate == "usage_update" then
       local chat = self:get_chat(m.params.sessionId)
-      if chat and update.used then
+      if chat and type(update.used) == "number" then
+        -- Agents can omit the cumulative cost between turns.
+        local cost = chat.usage and chat.usage.cost
+        local reported = update.cost
+        if type(reported) == "table" and type(reported.amount) == "number" and type(reported.currency) == "string" then
+          cost = { amount = reported.amount, currency = reported.currency }
+        end
+        chat.usage = { used = update.used, size = update.size, cost = cost }
         chat.tokens = update.used
       end
     elseif self._loading_session and self._on_session_update then

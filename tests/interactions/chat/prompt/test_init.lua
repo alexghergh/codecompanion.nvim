@@ -40,6 +40,37 @@ for _, layout in ipairs({ "buffer", "split" }) do
     h.eq(true, child.lua_get([[chat.prompt:has_draft()]]))
   end
 
+  prompt["shows session usage when available and falls back to the token formatter"] = function()
+    local result = child.lua([[
+      local display = require("codecompanion.config").display.chat
+      display.token_count = function(tokens, adapter)
+        return adapter.name .. " " .. tokens
+      end
+      display.usage = function(current)
+        assert(current == chat)
+        return current.usage.used .. "/" .. current.usage.size
+      end
+
+      local function render()
+        chat:add_buf_message({ role = "llm", content = "Done" })
+        chat:ready_for_input()
+        local ns = vim.api.nvim_get_namespaces()["CodeCompanion-tokens"]
+        local marks = vim.api.nvim_buf_get_extmarks(chat.bufnr, ns, 0, -1, { details = true })
+        return marks[1][4].virt_text[1][1]
+      end
+
+      chat.tokens = 75
+      local http = render()
+      chat.adapter = require("tests.config").adapters.acp.test_acp
+      chat.ui.adapter = chat.adapter
+      chat.usage = { used = 75, size = 100 }
+      local acp = render()
+      display.usage = nil
+      return { http, acp, render() }
+    ]])
+    h.eq({ "test_adapter 75", "75/100", "test_acp 75" }, result)
+  end
+
   prompt["counts a queued message only until it is sent"] = function()
     local result = child.lua([[
       chat.prompt:add({ content = "First question" })

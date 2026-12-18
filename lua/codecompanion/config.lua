@@ -1518,6 +1518,10 @@ The user is working on a %s machine. Please respond with system specific command
       start_in_insert_mode = false, -- Open the chat buffer in insert mode?
       stream_interval = 25, -- How often to write a response to the chat buffer (milliseconds)
 
+      ---Format the response when the agent reports session usage. Otherwise use token_count.
+      ---@type nil|fun(chat: CodeCompanion.Chat): string
+      usage = nil,
+
       ---The function to display the token count
       ---@param tokens number
       ---@param adapter CodeCompanion.HTTPAdapter|CodeCompanion.ACPAdapter
