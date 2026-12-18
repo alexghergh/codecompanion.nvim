@@ -197,7 +197,19 @@ T["Chat"]["reuses window when closing to the next chat"] = function()
   h.eq("codecompanion", result.filetype)
 end
 
-T["Chat"]["reuses the window when the closing chat is alone in its tab"] = function()
+T["Chat"]["close leaves the previous chat hidden by default"] = function()
+  local visible = child.lua([[
+    vim.cmd("CodeCompanionChat")
+    local previous = require("codecompanion").last_chat()
+    vim.cmd("CodeCompanionChat")
+    require("codecompanion").last_chat():close()
+    return previous.ui:is_visible()
+  ]])
+
+  h.eq(false, visible)
+end
+
+T["Chat"]["close with switch_to_next reuses the only window in the tab"] = function()
   local result = child.lua([[
     vim.cmd("CodeCompanionChat")
     local chat1 = require("codecompanion").last_chat()
@@ -215,7 +227,7 @@ T["Chat"]["reuses the window when the closing chat is alone in its tab"] = funct
     local winnr_before = vim.api.nvim_get_current_win()
     local tab_count_before = #vim.api.nvim_list_tabpages()
 
-    require("codecompanion.interactions.chat.keymaps").close.callback(chat2)
+    chat2:close({ switch_to_next = true })
 
     local result = {
       same_win = vim.api.nvim_get_current_win() == winnr_before,

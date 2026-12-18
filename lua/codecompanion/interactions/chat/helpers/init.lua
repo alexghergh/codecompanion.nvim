@@ -11,6 +11,25 @@ local M = {}
 local api = vim.api
 local fmt = string.format
 
+---True when bufnr is hidden everywhere or visible in the current tab.
+---@param bufnr number
+---@return boolean
+function M.bufnr_available_to_current_tab(bufnr)
+  local current_tab = api.nvim_get_current_tabpage()
+  local visible_anywhere = false
+
+  for _, w in ipairs(api.nvim_list_wins()) do
+    if api.nvim_win_get_buf(w) == bufnr then
+      visible_anywhere = true
+      if api.nvim_win_get_tabpage(w) == current_tab then
+        return true
+      end
+    end
+  end
+
+  return not visible_anywhere
+end
+
 ---Establishes the connection, authenticates, creates a session and links the buffer.
 ---@param chat CodeCompanion.Chat
 ---@param cb? function

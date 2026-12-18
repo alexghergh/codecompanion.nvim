@@ -1,5 +1,6 @@
 local completion = require("codecompanion.providers.completion")
 local config = require("codecompanion.config")
+local helpers = require("codecompanion.interactions.chat.helpers")
 local triggers = require("codecompanion.triggers")
 
 local ts = require("codecompanion.utils.treesitter")
@@ -298,25 +299,6 @@ M.regenerate = {
   end,
 }
 
----True when bufnr is hidden everywhere or visible in the current tab.
----@param bufnr number
----@return boolean
-local function bufnr_available_to_current_tab(bufnr)
-  local current_tab = api.nvim_get_current_tabpage()
-  local visible_anywhere = false
-
-  for _, w in ipairs(api.nvim_list_wins()) do
-    if api.nvim_win_get_buf(w) == bufnr then
-      visible_anywhere = true
-      if api.nvim_win_get_tabpage(w) == current_tab then
-        return true
-      end
-    end
-  end
-
-  return not visible_anywhere
-end
-
 ---Registry filter that scopes chat cycling to the current tab when pertab is on.
 ---@return fun(entry: CodeCompanion.Registry.Entry): boolean | nil
 local function chat_cycle_filter()
@@ -328,57 +310,13 @@ local function chat_cycle_filter()
     if entry.interaction ~= "chat" then
       return true
     end
-    return bufnr_available_to_current_tab(entry.bufnr)
+    return helpers.bufnr_available_to_current_tab(entry.bufnr)
   end
 end
 
 M.close = {
   callback = function(chat)
-    local winnr
-    if chat.ui:is_visible() and not chat.ui:is_visible_non_curtab() then
-      winnr = chat.ui.winnr
-    end
-    local window_opts = chat.ui.window_opts or { default = true }
-
-    local chat_entries = vim.tbl_filter(function(chat_entry)
-      return chat_entry.chat.bufnr ~= chat.bufnr
-    end, require("codecompanion").buf_get_chat())
-
-    local target
-    if vim.tbl_count(chat_entries) > 0 then
-      target = chat_entries[1]
-      -- In pertab mode, prefer a chat that isn't already visible in another tab
-      -- so closing one chat doesn't steal a sibling chat from another tab.
-      if config.display.chat.window.pertab then
-        for _, chat_entry in ipairs(chat_entries) do
-          if bufnr_available_to_current_tab(chat_entry.chat.bufnr) then
-            target = chat_entry
-            break
-          end
-        end
-      end
-    end
-
-    local function open_target(winnr)
-      require("codecompanion.interactions.chat").open({
-        ui = target.chat.ui,
-        winnr = winnr,
-        window_opts = window_opts,
-      })
-    end
-
-    -- Show the next chat first: deleting the only buffer in a window destroys it
-    if target and winnr then
-      open_target(winnr)
-      chat:close()
-      return
-    end
-
-    chat:close()
-
-    if target then
-      open_target()
-    end
+    chat:close({ switch_to_next = true })
   end,
 }
 
