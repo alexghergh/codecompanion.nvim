@@ -1047,6 +1047,64 @@ T["ACP Responses"]["ignores notifications for other sessions"] = function()
   h.eq(result.last, "seen")
 end
 
+T["ACP Responses"]["usage_update"] = new_set({
+  hooks = {
+    pre_case = function()
+      child.lua([[
+        connection = create_init_connection()
+        connection.chat = { bufnr = 0, subagents = {} }
+        connection:use_session("first")
+        function usage(update)
+          update.sessionUpdate = "usage_update"
+          connection:handle_rpc_message(vim.json.encode({
+            jsonrpc = "2.0",
+            method = "session/update",
+            params = { sessionId = connection.session_id, update = update },
+          }))
+          return vim.deepcopy({ tokens = connection.chat.tokens, usage = connection.chat.usage })
+        end
+      ]])
+    end,
+  },
+})
+
+T["ACP Responses"]["usage_update"]["keeps the last reported cost as context usage changes"] = function()
+  local result = child.lua([[
+    return {
+      usage({ used = 10, size = 100 }),
+      usage({ used = 20, size = 100, cost = { amount = 1.5, currency = "USD" } }),
+      usage({ used = 30, size = 200 }),
+      usage({ used = 40, size = 200, cost = { amount = 2, currency = "USD" } }),
+    }
+  ]])
+
+  h.eq({
+    { tokens = 10, usage = { used = 10, size = 100 } },
+    { tokens = 20, usage = { used = 20, size = 100, cost = { amount = 1.5, currency = "USD" } } },
+    { tokens = 30, usage = { used = 30, size = 200, cost = { amount = 1.5, currency = "USD" } } },
+    { tokens = 40, usage = { used = 40, size = 200, cost = { amount = 2, currency = "USD" } } },
+  }, result)
+end
+
+T["ACP Responses"]["usage_update"]["keeps only the usage reported by the restored session"] = function()
+  local result = child.lua([[
+    connection.adapter_modified = test_adapter
+    connection._initialized = true
+    connection._authenticated = true
+    connection._agent_info = { agentCapabilities = { loadSession = true } }
+    usage({ used = 80, size = 100, cost = { amount = 3, currency = "USD" } })
+    function connection:send_rpc_request(request)
+      assert(request.method == "session/load")
+      usage({ used = 10, size = 200 })
+      return {}
+    end
+    assert(connection:load_session("second"))
+    return connection.chat.usage
+  ]])
+
+  h.eq({ used = 10, size = 200 }, result)
+end
+
 T["ACP Responses"]["error response notifies active prompt"] = function()
   local result = child.lua([[
     local connection = create_test_connection({ schedule = function(fn) fn() end })

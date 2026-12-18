@@ -817,25 +817,32 @@ function UI:last()
   return last_line, last_column, line_count
 end
 
----Display the tokens in the chat buffer
----@param args { parser: table, start_row: number, tokens?: number|table }
+---Display session usage or the token count in the chat buffer.
+---@param args { chat: CodeCompanion.Chat, start_row: number }
 ---@return nil
 function UI:display_tokens(args)
-  -- NOTE: Not handling token tables yet
-  if not config.display.chat.show_token_count or type(args.tokens) ~= "number" then
+  local display = config.display.chat
+  if not display.show_token_count then
     return
   end
 
-  local formatter = config.display.chat.token_count
-  if type(formatter) == "function" then
-    require("codecompanion.utils.tokens").display({
-      bufnr = self.chat_bufnr,
-      ns_id = CONSTANTS.NS_TOKENS,
-      parser = args.parser,
-      start_row = args.start_row,
-      token_str = formatter(args.tokens, self.adapter),
-    })
+  local chat = args.chat
+  local text
+  if chat.usage and type(display.usage) == "function" then
+    text = display.usage(chat)
+  elseif type(chat.tokens) == "number" and type(display.token_count) == "function" then
+    text = display.token_count(chat.tokens, chat.adapter)
+  else
+    return
   end
+
+  require("codecompanion.utils.tokens").display({
+    bufnr = self.chat_bufnr,
+    ns_id = CONSTANTS.NS_TOKENS,
+    parser = chat.parsers.markdown,
+    start_row = args.start_row,
+    token_str = text,
+  })
 end
 
 ---Fold code under the user's heading in the chat buffer

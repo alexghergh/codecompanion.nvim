@@ -39,6 +39,7 @@
 ---@field tool_orchestrator? CodeCompanion.Tools.Orchestrator Coordinates the tools that the LLM has asked to run
 ---@field tool_registry CodeCompanion.Chat.ToolRegistry Methods for handling interactions between the chat buffer and tools
 ---@field ui CodeCompanion.Chat.UI The UI of the chat buffer
+---@field usage? { used: number, size: number, cost?: { amount: number, currency: string } } Context usage and cumulative cost for the current ACP session
 ---@field watchers CodeCompanion.Chat.Watchers Watch for changes in attached buffers and files
 ---@field window_opts? table Window configuration options for the chat buffer
 ---@field _acp_name_map_cache? table|false Memoised value -> display-name map for ACP select options; false means "computed, no entries"
@@ -854,6 +855,10 @@ function Chat:change_adapter(args)
     end
   end
 
+  if self.usage then
+    self.usage = nil
+    self.tokens = nil
+  end
   self.acp_connection = nil
   self._acp_name_map_cache = nil
   self.adapter = new_adapter
@@ -2035,7 +2040,7 @@ function Chat:ready_for_input(opts)
     self.cycle = self.cycle + 1
 
     local next_message = self.prompt:start_next_message()
-    self.ui:display_tokens({ parser = self.parsers.markdown, start_row = next_message.tokens_row, tokens = self.tokens })
+    self.ui:display_tokens({ chat = self, start_row = next_message.tokens_row })
     self.context:render()
 
     self:dispatch("on_ready")
@@ -2209,6 +2214,7 @@ function Chat:update_metadata()
     title = self.title,
     tokens = self.tokens or 0,
     tools = vim.tbl_count(self.tool_registry.in_use) or 0,
+    usage = self.usage,
   }
   require("codecompanion.interactions.chat.ui.title").refresh(self.ui)
 
