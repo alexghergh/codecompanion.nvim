@@ -123,6 +123,31 @@ function BufferPrompt:add(args)
 end
 
 ---@return boolean
+function BufferPrompt:has_draft()
+  local chat = self.chat
+  if chat._btw then
+    return true
+  end
+  if chat._turn_in_progress or chat._last_role ~= config.constants.USER_ROLE then
+    return false
+  end
+
+  -- The user can start a draft with a Markdown heading or a blockquote.
+  local lines = api.nvim_buf_get_lines(chat.bufnr, chat.header_line, -1, false)
+  local first = 1
+  while lines[first] and not lines[first]:find("%S") do
+    first = first + 1
+  end
+  if #chat.context_items > 0 and lines[first] == CONTEXT_HEADER then
+    first = first + 1
+    while lines[first] and vim.startswith(lines[first], "> - ") do
+      first = first + 1
+    end
+  end
+  return vim.trim(table.concat(lines, "\n", first)) ~= ""
+end
+
+---@return boolean
 function BufferPrompt:prepare_submit()
   return true
 end

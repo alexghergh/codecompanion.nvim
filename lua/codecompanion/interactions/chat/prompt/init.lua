@@ -11,6 +11,7 @@
 ---@field get_bufnrs fun(self): number[]
 ---@field get_context fun(self): string[]
 ---@field get_session_lines fun(self): string[]
+---@field has_draft fun(self): boolean Whether the user has unsent or queued text
 ---@field locks_chat_buffer boolean Whether the chat buffer stays read-only whilst the user writes their prompt
 ---@field make_editable fun(self)
 ---@field mark_sent fun(self)

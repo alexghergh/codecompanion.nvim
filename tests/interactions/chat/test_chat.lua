@@ -917,6 +917,57 @@ T["Chat"]["merges tool output when the call ID DIFFERS from the item ID"] = func
   h.eq({ "first\n\nsecond" }, tool_messages)
 end
 
+T["Chat"]["a queued message counts as pending work between turns"] = function()
+  h.eq(false, child.lua_get([[chat:has_pending_work()]]))
+  child.lua([[chat:btw("Check the tests too")]])
+  h.eq(true, child.lua_get([[chat:has_pending_work()]]))
+end
+
+T["Chat"]["close cancels HTTP tools between requests without asking"] = function()
+  local events = child.lua([[
+    local events = {}
+    vim.fn.confirm = function() error("Only the keymap should ask") end
+    chat._turn_in_progress = true
+    chat.tool_orchestrator = {
+      cancel = function() table.insert(events, "cancel") end,
+    }
+    vim.api.nvim_create_autocmd("BufWipeout", {
+      buffer = chat.bufnr,
+      callback = function() table.insert(events, "close") end,
+    })
+    chat:close()
+    return events
+  ]])
+  h.eq({ "cancel", "close" }, events)
+end
+
+T["Chat"]["close cancels a background subagent before disconnecting"] = function()
+  local events = child.lua([[
+    local events = {}
+    chat.adapter = require("tests.config").adapters.acp.test_acp
+    local connection = require("codecompanion.acp").new({ adapter = chat.adapter, chat = chat, session_id = "parent" })
+    chat.acp_connection = connection
+    function connection:send_notification(method, params)
+      table.insert(events, { method, params.sessionId })
+    end
+    function connection:disconnect()
+      table.insert(events, "disconnect")
+    end
+    connection.subagents:handle_session_update({
+      session_id = "parent",
+      update = {
+        sessionUpdate = "subagent_update",
+        sessionId = "worker",
+        state = { state = "running" },
+        capabilities = { cancel = {} },
+      },
+    })
+    chat:close()
+    return events
+  ]])
+  h.eq({ { "session/cancel", "worker" }, "disconnect" }, events)
+end
+
 T["Chat"]["updates the float's border title when the title is set"] = function()
   local title = child.lua([[
     chat.ui:hide()
