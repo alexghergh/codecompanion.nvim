@@ -352,6 +352,88 @@ T["ACPHandler"]["integrates with chat submit flow"] = function()
   h.is_true(result.last_prompt_set)
 end
 
+local first = { type = "text", text = "First" }
+local second = { type = "text", text = "Second" }
+for _, case in ipairs({
+  { stage = "connecting", expected = { { first, second } } },
+  { stage = "write failed", expected = { { first }, { first, second } } },
+  { stage = "dispatched", expected = { { first }, { second } } },
+}) do
+  T["ACPHandler"]["prompts after cancellation (" .. case.stage .. ")"] = function()
+    local prompts = child.lua([[
+      local scenario = ...
+      local chat = h.setup_chat_buffer()
+      chat.adapter = require("codecompanion.adapters.acp").extend("test_acp", {
+        handlers = { request = { build_messages = require("codecompanion.adapters.acp.helpers").build_messages } },
+      })
+      local conn = mocks_acp.new({ adapter = chat.adapter })
+      chat.acp_connection = conn
+      conn:connect_and_authenticate()
+      conn.session_prompt = nil -- Keep the real prompt builder so the test sees each session/prompt write
+      function conn:ensure_session()
+        self.session_id = "session"
+        if scenario == "connecting" then
+          chat:stop()
+        end
+        return true
+      end
+
+      local prompts = {}
+      function conn:write_message(data)
+        local request = vim.json.decode(data)
+        if request.method == "session/prompt" then
+          table.insert(prompts, request.params.prompt)
+          return scenario ~= "write failed" or #prompts > 1
+        end
+        return true
+      end
+
+      chat.prompt:add({ content = "First" })
+      chat:submit()
+      if scenario ~= "connecting" then
+        chat:stop()
+      end
+      assert(vim.wait(1000, function() return not chat._turn_in_progress end))
+      chat.prompt:add({ content = "Second" })
+      chat:submit()
+      return prompts
+    ]], { case.stage })
+    h.eq(case.expected, prompts)
+  end
+end
+
+T["ACPHandler"]["sends context added after dispatch with the next prompt after cancellation"] = function()
+  local prompt = child.lua([[
+    local chat = h.setup_chat_buffer()
+    chat.adapter = require("codecompanion.adapters.acp").extend("test_acp", {
+      handlers = { request = { build_messages = require("codecompanion.adapters.acp.helpers").build_messages } },
+    })
+    local conn = mocks_acp.new({ adapter = chat.adapter })
+    chat.acp_connection = conn
+    conn:connect_and_authenticate()
+    conn:ensure_session()
+    conn.session_prompt = nil
+    local prompts = {}
+    function conn:write_message(data)
+      local request = vim.json.decode(data)
+      if request.method == "session/prompt" then
+        table.insert(prompts, request.params.prompt)
+      end
+      return true
+    end
+
+    chat.prompt:add({ content = "First" })
+    chat:submit()
+    chat:add_message({ role = "user", content = "New context" }, { visible = false })
+    chat:stop()
+    assert(vim.wait(1000, function() return not chat._turn_in_progress end))
+    chat.prompt:add({ content = "Second" })
+    chat:submit()
+    return prompts[2]
+  ]])
+  h.eq({ { type = "text", text = "New context" }, second }, prompt)
+end
+
 T["ACPHandler"]["transforms ACP commands in messages"] = function()
   local result = child.lua([[
     local chat = h.setup_chat_buffer({}, {
