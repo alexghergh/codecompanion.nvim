@@ -839,7 +839,6 @@ function UI:display_tokens(args)
   require("codecompanion.utils.tokens").display({
     bufnr = self.chat_bufnr,
     ns_id = CONSTANTS.NS_TOKENS,
-    parser = chat.parsers.markdown,
     start_row = args.start_row,
     token_str = text,
   })

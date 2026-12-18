@@ -122,37 +122,19 @@ function M.get_tokens(messages, opts)
   return tokens
 end
 
----Display the number of tokens in the current buffer
----@param args { bufnr?: number, ns_id: number, parser: table, start_row: number, token_str: string }
+---Display token usage on the chat header at the given one-based row.
+---@param args { bufnr?: number, ns_id: number, start_row: number, token_str: string }
 ---@return nil
 function M.display(args)
   local bufnr = args.bufnr or api.nvim_get_current_buf()
 
   api.nvim_buf_clear_namespace(bufnr, args.ns_id, 0, -1)
-
-  local query = vim.treesitter.query.get("markdown", "tokens")
-  local tree = args.parser:parse({ args.start_row - 1, -1 })[1]
-  local root = tree:root()
-
-  local header
-  for id, node in query:iter_captures(root, bufnr, args.start_row - 1, -1) do
-    if query.captures[id] == "role" then
-      header = node
-    end
-  end
-
-  if header then
-    local _, _, end_row, _ = header:range()
-
-    local virtual_text = { { args.token_str, "CodeCompanionChatTokens" } }
-
-    api.nvim_buf_set_extmark(bufnr, args.ns_id, end_row - 1, 0, {
-      virt_text = virtual_text,
-      virt_text_pos = "eol",
-      priority = 110,
-      hl_mode = "combine",
-    })
-  end
+  api.nvim_buf_set_extmark(bufnr, args.ns_id, args.start_row - 1, 0, {
+    virt_text = { { args.token_str, "CodeCompanionChatTokens" } },
+    virt_text_pos = "eol",
+    priority = 110,
+    hl_mode = "combine",
+  })
 end
 
 return M
