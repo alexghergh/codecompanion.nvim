@@ -40,6 +40,26 @@ for _, layout in ipairs({ "buffer", "split" }) do
     h.eq(true, child.lua_get([[chat.prompt:has_draft()]]))
   end
 
+  prompt["keeps a heading that matches the user role in the first message"] = function()
+    local message = "## foo\nKeep this heading"
+    child.lua([[
+      chat.prompt:add({ content = ... })
+      chat:submit()
+    ]], { message })
+    h.eq(message, child.lua_get([[chat.messages[#chat.messages].content]]))
+  end
+
+  prompt["keeps a Markdown heading and the text below it in a follow-up"] = function()
+    local message = "Check this\n\n## Constraints\nDo not push."
+    child.lua([[
+      chat.prompt:add({ content = "First question" })
+      h.send_to_llm(chat, "First answer")
+      chat.prompt:add({ content = ... })
+      chat:submit()
+    ]], { message })
+    h.eq(message, child.lua_get([[chat.messages[#chat.messages].content]]))
+  end
+
   prompt["detects and submits the next draft after cancelling before the first reply"] = function()
     local result = child.lua([[
       chat.prompt:add({ content = "First question" })

@@ -111,11 +111,11 @@ function M.get_settings_key(chat, opts)
   return key_name, node
 end
 
----If user messages cannot be found by Tree-sitter, attempt to recover them by reading the buffer directly
+---Read the prompt below the user header, including any Markdown headings the user typed.
 ---@param chat CodeCompanion.Chat
 ---@param opts { start_range: number }
 ---@return { content: string }|nil
-local function recover_messages(chat, opts)
+local function read_prompt(chat, opts)
   local lines = vim.api.nvim_buf_get_lines(chat.bufnr, opts.start_range, -1, false) -- start_range is 1-based
 
   while lines[1] and vim.trim(lines[1]) == "" do
@@ -129,9 +129,26 @@ local function recover_messages(chat, opts)
     return nil
   end
 
-  log:debug("[chat::parser] Recovered %d line(s) of user message from row %d", #lines, opts.start_range)
-
   return { content = content }
+end
+
+local function user_header_row(chat, start_range)
+  local row = chat.builder.state.current_header_line
+  -- A restored chat can point at an earlier user message when the last reply has no prompt below it.
+  if chat._last_role ~= config.constants.USER_ROLE or (not row and chat.ui.last_role == config.constants.LLM_ROLE) then
+    return
+  end
+
+  -- The split prompt appends its header after start_range is set.
+  if not chat.ui.input then
+    row = start_range - 1
+  end
+  if row and row >= start_range - 1 then
+    local header = vim.api.nvim_buf_get_lines(chat.bufnr, row, row + 1, false)[1]
+    if header == chat.ui:format_header(chat.ui.roles.user) then
+      return row
+    end
+  end
 end
 
 ---Parse the chat buffer for the last message
@@ -139,6 +156,11 @@ end
 ---@param start_range number
 ---@return { content: string }|nil
 function M.messages(chat, start_range)
+  local row = user_header_row(chat, start_range)
+  if row then
+    return read_prompt(chat, { start_range = row + 1 })
+  end
+
   local query = markdown_chat_query()
 
   local tree = chat.parsers.markdown:parse({ start_range - 1, -1 })[1]
@@ -166,7 +188,7 @@ function M.messages(chat, start_range)
     return nil
   end
 
-  return recover_messages(chat, { start_range = start_range })
+  return read_prompt(chat, { start_range = start_range })
 end
 
 ---If headers cannot be found by Tree-sitter, attempt to recover them
