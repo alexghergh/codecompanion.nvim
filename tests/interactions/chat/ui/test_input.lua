@@ -107,6 +107,19 @@ T["Input"]["does not add an empty user header once the response has finished"] =
   h.eq("Hi there", last_line)
 end
 
+T["Input"]["keeps the token count on the assistant header when a reply contains Markdown headings"] = function()
+  local header = child.lua([[
+    write({ "Explain this" })
+    chat.tokens = 75
+    h.send_to_llm(chat, "Summary\n\n## Notes\n\n### Details\nMore text")
+    local ns = vim.api.nvim_get_namespaces()["CodeCompanion-tokens"]
+    local marks = vim.api.nvim_buf_get_extmarks(chat.bufnr, ns, 0, -1, {})
+    return chat_lines()[marks[1][2] + 1]
+  ]])
+
+  h.eq("## assistant", header)
+end
+
 T["Input"]["keeps the chat buffer locked after a response"] = function()
   local modifiable = child.lua([[
     write({ "Hello" })
