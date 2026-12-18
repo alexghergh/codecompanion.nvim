@@ -40,6 +40,21 @@ for _, layout in ipairs({ "buffer", "split" }) do
     h.eq(true, child.lua_get([[chat.prompt:has_draft()]]))
   end
 
+  prompt["detects and submits the next draft after cancelling before the first reply"] = function()
+    local result = child.lua([[
+      chat.prompt:add({ content = "First question" })
+      chat:submit()
+      chat:stop()
+      assert(vim.wait(1000, function() return not chat._turn_in_progress end))
+
+      chat.prompt:add({ content = "Second question" })
+      local draft = chat.prompt:has_draft()
+      chat:submit()
+      return { draft = draft, submitted = chat.messages[#chat.messages].content }
+    ]])
+    h.eq({ draft = true, submitted = "Second question" }, result)
+  end
+
   prompt["shows session usage when available and falls back to the token formatter"] = function()
     local result = child.lua([[
       local display = require("codecompanion.config").display.chat
