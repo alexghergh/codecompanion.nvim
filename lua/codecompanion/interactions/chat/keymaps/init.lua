@@ -316,6 +316,12 @@ end
 
 M.close = {
   callback = function(chat)
+    if chat:has_pending_work() then
+      if vim.fn.confirm("You have pending work. Close the chat?", "&Yes\n&No", 2) ~= 1 then
+        return
+      end
+    end
+
     chat:close({ switch_to_next = true })
   end,
 }

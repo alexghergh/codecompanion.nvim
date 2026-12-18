@@ -47,6 +47,11 @@ function SplitPrompt:add(args)
   self.input:add_prompt(args.content)
 end
 
+---@return boolean
+function SplitPrompt:has_draft()
+  return self.chat._btw ~= nil or self.unsent ~= nil or self.input:get_prompt() ~= ""
+end
+
 ---Queue the prompt if the LLM is busy, otherwise write it into the chat buffer ready to send
 ---@return boolean should_submit
 function SplitPrompt:prepare_submit()

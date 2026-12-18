@@ -1,0 +1,57 @@
+local h = require("tests.helpers")
+local child = MiniTest.new_child_neovim()
+local T = MiniTest.new_set()
+
+for _, layout in ipairs({ "buffer", "split" }) do
+  local prompt = MiniTest.new_set({
+    hooks = {
+      pre_case = function()
+        h.child_start(child)
+        child.lua([[
+          h = require("tests.helpers")
+          chat = h.setup_chat_buffer({ display = { chat = { input = { layout = ... } } } })
+        ]], { layout })
+      end,
+      post_case = function()
+        child.lua([[h.teardown_chat_buffer()]])
+      end,
+      post_once = child.stop,
+    },
+  })
+  T[layout] = prompt
+
+  prompt["ignores context and whitespace but counts a Markdown heading"] = function()
+    child.lua([[
+      chat.context:add({ id = "<buf>foo.lua</buf>", source = "test" })
+      chat.prompt:add({ content = "   " })
+    ]])
+    h.eq(false, child.lua_get([[chat.prompt:has_draft()]]))
+    child.lua([[chat.prompt:add({ content = "## Requirements" })]])
+    h.eq(true, child.lua_get([[chat.prompt:has_draft()]]))
+  end
+
+  prompt["ignores past messages but counts a new blockquote"] = function()
+    child.lua([[
+      chat.prompt:add({ content = "First question" })
+      h.send_to_llm(chat, "First answer")
+    ]])
+    h.eq(false, child.lua_get([[chat.prompt:has_draft()]]))
+    child.lua([[chat.prompt:add({ content = "> A quote" })]])
+    h.eq(true, child.lua_get([[chat.prompt:has_draft()]]))
+  end
+
+  prompt["counts a queued message only until it is sent"] = function()
+    local result = child.lua([[
+      chat.prompt:add({ content = "First question" })
+      local queued
+      h.send_to_llm(chat, "First answer", function()
+        chat:btw("Check the tests too")
+        queued = chat.prompt:has_draft()
+      end)
+      return { queued = queued, sent = chat.prompt:has_draft() }
+    ]])
+    h.eq({ queued = true, sent = false }, result)
+  end
+end
+
+return T

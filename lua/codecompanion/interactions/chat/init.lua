@@ -1833,6 +1833,39 @@ function Chat:stop()
 end
 
 ---@param chat CodeCompanion.Chat
+---@return string[]
+local function running_subagent_ids(chat)
+  local running = {}
+  if chat.acp_connection then
+    for id, subagent in pairs(chat.acp_connection.subagents.sessions) do
+      if subagent.state and subagent.state.state == "running" then
+        table.insert(running, id)
+      end
+    end
+  end
+  return running
+end
+
+---Check whether closing the chat would discard unsent text or interrupt work.
+---@return boolean
+function Chat:has_pending_work()
+  if self._turn_in_progress or self.current_request or self.tool_orchestrator then
+    return true
+  end
+  return #running_subagent_ids(self) > 0 or self.prompt:has_draft()
+end
+
+---@param chat CodeCompanion.Chat
+local function cancel_work(chat)
+  for _, id in ipairs(running_subagent_ids(chat)) do
+    chat.acp_connection.subagents:cancel(id)
+  end
+  if chat.current_request or chat.tool_orchestrator then
+    chat:stop()
+  end
+end
+
+---@param chat CodeCompanion.Chat
 ---@return CodeCompanion.Chat|nil
 local function next_chat(chat)
   local fallback
@@ -1852,16 +1885,14 @@ end
 ---@return nil
 function Chat:close(opts)
   opts = opts or {}
+  cancel_work(self)
+
   local target = opts.switch_to_next and next_chat(self)
   local window_opts = self.ui.window_opts or { default = true }
   if target and self.ui:is_visible() and not self.ui:is_visible_non_curtab() then
     -- Deleting the only buffer in a window destroys the window.
     Chat.open({ ui = target.ui, winnr = self.ui.winnr, window_opts = window_opts })
     target = nil
-  end
-
-  if self.current_request then
-    self:stop()
   end
 
   self:dispatch("on_closed")

@@ -141,6 +141,10 @@ local function pick_session(chat, opts)
       return utils.notify("A session can't be resumed while a request is in progress", vim.log.levels.WARN)
     end
 
+    if chat.prompt:has_draft() and vim.fn.confirm("Discard unsent text and resume this session?", "&Yes\n&No", 2) ~= 1 then
+      return
+    end
+
     load_session(chat, { session = opts.sessions[idx], restore_cwd = opts.restore_cwd })
   end)
 end
@@ -153,7 +157,7 @@ function SlashCommand:execute()
   if not Chat.acp_connection then
     return sessions.select({
       on_restored = function()
-        if not has_user_messages(Chat) then
+        if not has_user_messages(Chat) and not Chat.prompt:has_draft() then
           Chat:close()
         end
       end,
