@@ -1832,9 +1832,34 @@ function Chat:stop()
   end)
 end
 
----Close the current chat buffer and clean up any resources
+---@param chat CodeCompanion.Chat
+---@return CodeCompanion.Chat|nil
+local function next_chat(chat)
+  local fallback
+  for bufnr, candidate in pairs(chats) do
+    if bufnr ~= chat.bufnr then
+      if not config.display.chat.window.pertab or helpers.bufnr_available_to_current_tab(bufnr) then
+        return candidate
+      end
+      fallback = fallback or candidate
+    end
+  end
+  return fallback
+end
+
+---Close the chat and optionally show another chat in its window.
+---@param opts? { switch_to_next?: boolean }
 ---@return nil
-function Chat:close()
+function Chat:close(opts)
+  opts = opts or {}
+  local target = opts.switch_to_next and next_chat(self)
+  local window_opts = self.ui.window_opts or { default = true }
+  if target and self.ui:is_visible() and not self.ui:is_visible_non_curtab() then
+    -- Deleting the only buffer in a window destroys the window.
+    Chat.open({ ui = target.ui, winnr = self.ui.winnr, window_opts = window_opts })
+    target = nil
+  end
+
   if self.current_request then
     self:stop()
   end
@@ -1869,6 +1894,10 @@ function Chat:close()
   end
   if self.adapter.type == "acp" and self.acp_connection then
     self.acp_connection:disconnect()
+  end
+
+  if target then
+    Chat.open({ ui = target.ui, window_opts = window_opts })
   end
 end
 
