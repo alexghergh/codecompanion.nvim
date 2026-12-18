@@ -1509,13 +1509,14 @@ function Chat:tools_done(opts)
   return self:ready_for_input(opts)
 end
 
----Label messages that have been sent to the LLM, by the user. For adapters that
----store state on our behalf, this prevents us from sending the same message
----multiple times.
+---Mark user messages as sent so stateful adapters skip them on the next turn.
+---@param submitted? CodeCompanion.Chat.Messages The submitted messages, or the full chat history by default
 ---@return nil
-function Chat:label_sent_items()
-  for _, msg in ipairs(self.messages) do
-    if msg.role == config.constants.USER_ROLE and msg._meta and not msg._meta.sent then
+function Chat:label_sent_items(submitted)
+  -- submit() maps roles for the adapter but shares each message's metadata with the chat.
+  local user_role = submitted and self.adapter.roles.user or config.constants.USER_ROLE
+  for _, msg in ipairs(submitted or self.messages) do
+    if msg.role == user_role and msg._meta and not msg._meta.sent then
       msg._meta.sent = true
     end
   end

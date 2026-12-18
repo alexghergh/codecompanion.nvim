@@ -70,6 +70,9 @@ function ACPHandler:submit(payload)
   request.cancel = function()
     request.cancelled = true
     if request.prompt then
+      if request.prompt.dispatched then
+        self.chat:label_sent_items(payload.messages)
+      end
       request.prompt.cancel()
     end
   end

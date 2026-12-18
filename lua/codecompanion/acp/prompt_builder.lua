@@ -122,11 +122,12 @@ function PromptBuilder:send()
     sessionId = self.connection.session_id,
     prompt = self.messages,
   })
-  self.connection:write_message(self.connection.methods.encode(req) .. "\n")
+  local dispatched = self.connection:write_message(self.connection.methods.encode(req) .. "\n")
 
   self._streaming_started = false
 
   return {
+    dispatched = dispatched,
     cancel = function()
       self:cancel()
     end,
