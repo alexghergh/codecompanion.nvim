@@ -161,27 +161,55 @@ function M.request(chat, opts)
   return on_done
 end
 
----Present the diff to the user
----@param opts { chat_bufnr: number, from_lines: string[], to_lines: string[], title: string, approve: fun(prompt_opts: table), open_diff_view: fun() }
-function M.present_diff(opts)
-  local diff_utils = require("codecompanion.diff.utils")
-
-  local changed_lines = diff_utils.changed_lines(opts.from_lines, opts.to_lines)
+---Check the inline limit across all fragments in the request
+---@param edits CodeCompanion.ProposedEdit[]
+---@return boolean
+local function fits_in_chat(edits)
   local threshold = config.display.diff.threshold_for_chat
-  local threshold_met = threshold and threshold > 0 and changed_lines > 0 and changed_lines <= threshold
+  if not threshold or threshold <= 0 then
+    return false
+  end
 
-  if threshold_met then
-    -- Show small diffs in the chat buffer
-    local diff_text = diff_utils.unified(opts.from_lines, opts.to_lines)
-    local prompt = markdown.form_codeblock(diff_text, { ft = "diff" })
+  local diff_utils = require("codecompanion.diff.utils")
+  local changed = 0
+  for _, edit in ipairs(edits) do
+    changed = changed + diff_utils.changed_lines(edit.from_lines, edit.to_lines)
+    if changed > threshold then
+      return false
+    end
+  end
+  return changed > 0
+end
+
+---Compare fragments separately so matching lines cannot move between edits
+---@param edits CodeCompanion.ProposedEdit[]
+---@return string
+function M.unified_diff(edits)
+  local diff_utils = require("codecompanion.diff.utils")
+  local parts = {}
+  for _, edit in ipairs(edits) do
+    if #edits > 1 then
+      local path = vim.fn.fnamemodify(edit.path, ":.")
+      table.insert(parts, fmt("--- %s\n+++ %s", path, path))
+    end
+    table.insert(parts, diff_utils.unified(edit.from_lines, edit.to_lines))
+  end
+  return table.concat(parts, "\n")
+end
+
+---Present the diff to the user
+---@param opts { chat_bufnr: number, edits?: CodeCompanion.ProposedEdit[], from_lines?: string[], to_lines?: string[], title: string, approve: fun(prompt_opts: table), open_diff_view: fun() }
+function M.present_diff(opts)
+  local edits = opts.edits or { { from_lines = opts.from_lines, to_lines = opts.to_lines, path = opts.title } }
+  if fits_in_chat(edits) then
+    local prompt = markdown.form_codeblock(M.unified_diff(edits), { ft = "diff" })
     return opts.approve({ title = opts.title, prompt = prompt })
-  elseif ui_utils.buf_is_active(opts.chat_bufnr) then
-    -- If the chat is active, show the diff in the floating window
-    opts.approve({ title = opts.title })
+  end
+
+  local active = ui_utils.buf_is_active(opts.chat_bufnr)
+  opts.approve({ title = opts.title })
+  if active then
     return opts.open_diff_view()
-  else
-    -- Otherwise, don't force the diff on the user, just show the approval
-    return opts.approve({ title = opts.title })
   end
 end
 

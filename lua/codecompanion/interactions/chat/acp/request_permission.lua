@@ -92,50 +92,55 @@ local function build_banner(opts)
   return table.concat(parts, " | ")
 end
 
----When an agent makes a tool call it may require us to form a diff
----@param tool_call table
----@return boolean
-local function requires_diff(tool_call)
-  local content = tool_call.content and tool_call.content[1]
-  if not content or content.type ~= "diff" then
-    return false
+---Collect the edits that have text to preview
+---@param tool_call? table
+---@return CodeCompanion.ProposedEdit[]
+local function get_edits(tool_call)
+  if not tool_call then
+    return {}
   end
-  -- Empty diff shouldn't show UI
-  return not ((content.oldText == nil or content.oldText == "") and (content.newText == nil or content.newText == ""))
+  return vim.tbl_filter(function(edit)
+    return #edit.from_lines > 0 or #edit.to_lines > 0
+  end, tool_calls.get_acp_edits(tool_call))
 end
 
----Get the diff object from the tool call
----@param tool_call table
----@return table
-local function get_diff(tool_call)
-  local absolute_path = tool_call.locations and tool_call.locations[1] and tool_call.locations[1].path
-  local path = absolute_path or vim.fs.joinpath(vim.fn.getcwd(), tool_call.content[1].path)
-
-  local old = tool_call.content[1].oldText
-  local new = tool_call.content[1].newText
-
-  if type(old) ~= "string" then
-    old = ""
+---Show each fragment under its own file header in a read-only diff
+---@param opts { edits: CodeCompanion.ProposedEdit[], banner: string, keys: table }
+---@return { bufnr: number, winnr: number, close: function }
+local function open_unified_diff(opts)
+  local display = require("codecompanion.config").display
+  local ui = require("codecompanion.utils.ui")
+  local preview = require("codecompanion.interactions.chat.helpers.approval_prompt").unified_diff(opts.edits)
+  local window = vim.tbl_deep_extend("force", {}, display.chat.floating_window, display.diff.window, {
+    ft = "diff",
+    title = fmt("Proposed edits (%d)", #opts.edits),
+    lock = true,
+    ignore_keymaps = true,
+  })
+  local bufnr, winnr = ui.create_float(vim.split(preview, "\n", { plain = true }), window)
+  vim.bo[bufnr].bufhidden = "wipe"
+  if display.diff.show_banner then
+    ui.set_winbar(winnr, opts.banner, "CodeCompanionDiffBanner")
   end
-  if type(new) ~= "string" then
-    new = ""
-  end
+
+  vim.keymap.set("n", opts.keys.next_hunk, function()
+    vim.fn.search("^@@ ", "w")
+  end, { buffer = bufnr, desc = "Next hunk" })
+  vim.keymap.set("n", opts.keys.previous_hunk, function()
+    vim.fn.search("^@@ ", "bw")
+  end, { buffer = bufnr, desc = "Previous hunk" })
 
   return {
-    kind = tool_call.kind,
-    old = old,
-    new = new,
-    path = path,
-    status = tool_call.status,
-    title = tool_call.title,
-    tools = {
-      call_id = tool_call.toolCallId,
-    },
+    bufnr = bufnr,
+    winnr = winnr,
+    close = function()
+      vim.api.nvim_win_close(winnr, true)
+    end,
   }
 end
 
 ---Set up keymaps on the diff buffer for ACP permission responses
----@param opts { diff_ui: CodeCompanion.DiffUI, kind_map: table<string, string>, keys: table, request: table, on_done: fun(choice_label: string) }
+---@param opts { diff_ui: { bufnr: number, resolved?: boolean, close: function }, kind_map: table<string, string>, keys: table, request: table, on_done: fun(choice_label: string) }
 local function setup_diff_keymaps(opts)
   for kind, option_id in pairs(opts.kind_map) do
     local lhs = key_for_kind({ kind = kind, keys = opts.keys })
@@ -171,28 +176,32 @@ end
 ---Open the floating diff view for an ACP permission request
 ---@param permission table
 local function open_diff_view(permission)
-  local d = get_diff(permission.request.tool_call)
-
   local kind_map = build_kind_map(permission.request.options)
   local keys = labels.keymaps()
-
-  local diff_ui = require("codecompanion.helpers").show_diff({
-    from_lines = vim.split(d.old or "", "\n", { plain = true }),
-    to_lines = vim.split(d.new or "", "\n", { plain = true }),
-    banner = build_banner({ kind_map = kind_map, keys = keys }),
-    chat_bufnr = permission.chat.bufnr,
-    diff_id = math.random(1000000),
-    ft = vim.filetype.match({ filename = d.path }) or "text",
-    keymaps = {
-      on_reject = function()
-        permission.on_done(labels.reject)
-        local rejected = find_reject_option(permission.request.options)
-        permission.request.respond(rejected, false)
-      end,
-    },
-    skip_default_keymaps = true,
-    title = vim.fn.fnamemodify(d.path, ":."),
-  })
+  local banner = build_banner({ kind_map = kind_map, keys = keys })
+  local diff_ui
+  if #permission.edits > 1 then
+    diff_ui = open_unified_diff({ edits = permission.edits, banner = banner, keys = keys })
+  else
+    local edit = permission.edits[1]
+    diff_ui = require("codecompanion.helpers").show_diff({
+      from_lines = edit.from_lines,
+      to_lines = edit.to_lines,
+      banner = banner,
+      chat_bufnr = permission.chat.bufnr,
+      diff_id = math.random(1000000),
+      ft = vim.filetype.match({ filename = edit.path }) or "text",
+      keymaps = {
+        on_reject = function()
+          permission.on_done(labels.reject)
+          local rejected = find_reject_option(permission.request.options)
+          permission.request.respond(rejected, false)
+        end,
+      },
+      skip_default_keymaps = true,
+      title = vim.fn.fnamemodify(edit.path, ":."),
+    })
+  end
 
   setup_diff_keymaps({
     diff_ui = diff_ui,
@@ -315,17 +324,16 @@ function M.confirm(chat, request)
     return request.respond(allow_once, false)
   end
 
-  local has_diff = tool_call and requires_diff(tool_call)
-
-  local permission = { chat = chat, request = request }
-  local choices = build_choices({ permission = permission, has_diff = has_diff })
+  local edits = get_edits(tool_call)
+  local permission = { chat = chat, request = request, edits = edits }
+  local choices = build_choices({ permission = permission, has_diff = #edits > 0 })
 
   -- `K` on a subagent's prompt opens the subagent, as its tool call ID would clash with the parent's
   local subagent = request.session_id and chat.subagents[request.session_id]
   local requester = subagent and fmt("_%s:_ ", subagent_summary.get_label(subagent)) or ""
   local call_id = subagent and subagent.info.id or (tool_call and tool_call.toolCallId)
 
-  if not has_diff then
+  if #edits == 0 then
     if not tool_call then
       return approve_in_chat({
         call_id = call_id,
@@ -343,16 +351,13 @@ function M.confirm(chat, request)
     })
   end
 
-  local d = get_diff(tool_call)
-  local title = fmt("%sProposed edits for `%s`:", requester, vim.fn.fnamemodify(d.path, ":."))
-  local from_lines = vim.split(d.old or "", "\n", { plain = true })
-  local to_lines = vim.split(d.new or "", "\n", { plain = true })
+  local title = #edits == 1 and fmt("%sProposed edits for `%s`:", requester, vim.fn.fnamemodify(edits[1].path, ":."))
+    or fmt("%sProposed edits (%d):", requester, #edits)
 
   local approval_prompt = require("codecompanion.interactions.chat.helpers.approval_prompt")
   approval_prompt.present_diff({
     chat_bufnr = chat.bufnr,
-    from_lines = from_lines,
-    to_lines = to_lines,
+    edits = edits,
     title = title,
     approve = function(prompt_opts)
       approve_in_chat(vim.tbl_extend("force", prompt_opts, { permission = permission, choices = choices }))

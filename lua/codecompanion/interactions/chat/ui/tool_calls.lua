@@ -214,31 +214,46 @@ local function get_acp_output(call)
   return #texts > 0 and table.concat(texts, "\n") or nil
 end
 
----Terminate the text's last line, so a snippet doesn't show "No newline at end of file"
+---@class CodeCompanion.ProposedEdit
+---@field path string
+---@field from_lines string[]
+---@field to_lines string[]
+
 ---@param text any
----@return string
-local function end_with_newline(text)
-  if type(text) ~= "string" then
-    return ""
+---@return string[]
+local function edit_lines(text)
+  -- A new file arrives with oldText set to JSON null
+  if type(text) ~= "string" or text == "" then
+    return {}
   end
-  if text == "" or vim.endswith(text, "\n") then
-    return text
+  return vim.split((text:gsub("\n$", "")), "\n", { plain = true })
+end
+
+---Keep each fragment separate, even when several edits share a path
+---@param call table
+---@return CodeCompanion.ProposedEdit[]
+function ToolCalls.get_acp_edits(call)
+  local edits = {}
+  for _, block in ipairs(type(call.content) == "table" and call.content or {}) do
+    if block.type == "diff" then
+      table.insert(edits, {
+        path = block.path,
+        from_lines = edit_lines(block.oldText),
+        to_lines = edit_lines(block.newText),
+      })
+    end
   end
-  return text .. "\n"
+  return edits
 end
 
 ---@param call table
 ---@return string|nil
 local function get_acp_diff(call)
+  local join = require("codecompanion.diff.utils").join_with_newline
   local diffs = {}
-  for _, block in ipairs(type(call.content) == "table" and call.content or {}) do
-    if block.type == "diff" then
-      -- A new file arrives with `oldText` as JSON null
-      local old_text = end_with_newline(block.oldText)
-      local new_text = end_with_newline(block.newText)
-      local hunks = diff(old_text, new_text, { result_type = "unified" })
-      table.insert(diffs, fmt("--- %s\n+++ %s\n%s", block.path, block.path, hunks))
-    end
+  for _, edit in ipairs(ToolCalls.get_acp_edits(call)) do
+    local hunks = diff(join(edit.from_lines), join(edit.to_lines), { result_type = "unified" })
+    table.insert(diffs, fmt("--- %s\n+++ %s\n%s", edit.path, edit.path, hunks))
   end
 
   return #diffs > 0 and table.concat(diffs, "\n") or nil

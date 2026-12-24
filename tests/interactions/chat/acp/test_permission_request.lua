@@ -189,6 +189,46 @@ T["diff flow -> approval prompt shows view option"] = function()
   h.eq("Reject", result.choice_labels[4])
 end
 
+local function approval_preview(content)
+  return child.lua([[
+    local content = ...
+    local preview
+    local ap = require("codecompanion.interactions.chat.helpers.approval_prompt")
+    ap.request = function(_, opts)
+      preview = opts.prompt
+    end
+
+    require("codecompanion.interactions.chat.acp.request_permission").confirm({ adapter = {}, bufnr = 0 }, {
+      tool_call = { toolCallId = "edit", kind = "edit", title = "Apply changes", content = content },
+      options = { { optionId = "allow", name = "Allow", kind = "allow_once" } },
+    })
+    return preview
+  ]], { content })
+end
+
+T["diff flow -> previews both edits to the same file"] = function()
+  local preview = approval_preview({
+    { type = "diff", path = "a.lua", oldText = "one", newText = "first" },
+    { type = "diff", path = "a.lua", oldText = "two", newText = "second" },
+  })
+
+  h.expect_contains("-one\n+first", preview)
+  h.expect_contains("-two\n+second", preview)
+end
+
+T["diff flow -> previews both files when text precedes the edits"] = function()
+  local preview = approval_preview({
+    { type = "content", content = { type = "text", text = "Update both files" } },
+    { type = "diff", path = "a.lua", oldText = "one", newText = "first" },
+    { type = "diff", path = "b.lua", oldText = "two", newText = "second" },
+  })
+
+  h.expect_contains("a.lua", preview)
+  h.expect_contains("-one\n+first", preview)
+  h.expect_contains("b.lua", preview)
+  h.expect_contains("-two\n+second", preview)
+end
+
 T["diff flow -> names the SUBAGENT that asked"] = function()
   local title = child.lua([[
     local ap = require("codecompanion.interactions.chat.helpers.approval_prompt")
@@ -220,6 +260,41 @@ T["diff flow -> names the SUBAGENT that asked"] = function()
   ]])
 
   h.expect_contains("Explore", title)
+end
+
+T["diff flow -> shows every edit when the float opens and when gv reopens it"] = function()
+  child.lua([[
+    require("codecompanion.config").display.diff.threshold_for_chat = 0
+    local bufnr = vim.api.nvim_get_current_buf()
+    local chat = {
+      bufnr = bufnr,
+      add_buf_message = function() end,
+      prompt = { get_bufnrs = function() return { bufnr } end },
+    }
+    require("codecompanion.interactions.chat.acp.request_permission").confirm(chat, {
+      tool_call = {
+        toolCallId = "edit",
+        kind = "edit",
+        content = {
+          { type = "diff", path = "a.lua", oldText = "one", newText = "first" },
+          { type = "diff", path = "a.lua", oldText = "two", newText = "second" },
+          { type = "diff", path = "b.lua", oldText = vim.NIL, newText = "third" },
+        },
+      },
+      options = { { optionId = "allow", name = "Allow", kind = "allow_once" } },
+      respond = function() error("Viewing the edits answered the request") end,
+    })
+  ]])
+
+  local preview = child.api.nvim_buf_get_lines(0, 0, -1, false)
+  child.type_keys("q", "gv")
+  h.eq(preview, child.api.nvim_buf_get_lines(0, 0, -1, false))
+  local text = table.concat(preview, "\n")
+  h.expect_contains("a.lua", text)
+  h.expect_contains("-one\n+first", text)
+  h.expect_contains("-two\n+second", text)
+  h.expect_contains("b.lua", text)
+  h.expect_contains("+third", text)
 end
 
 T["diff flow -> view opens diff with keymaps"] = function()
