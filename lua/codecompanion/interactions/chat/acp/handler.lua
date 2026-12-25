@@ -35,11 +35,23 @@ end
 ---@param opts { existing?: table, incoming?: table }
 ---@return table
 function ACPHandler.merge_tool_call(opts)
-  local merged = vim.deepcopy(opts.existing or {})
-  for key, value in pairs(opts.incoming or {}) do
+  -- Keep the call's output chunks together without copying the whole stream on each update
+  local merged = vim.tbl_extend("force", {}, opts.existing or {})
+  local incoming = opts.incoming or {}
+  for key, value in pairs(incoming) do
     if value ~= vim.NIL then
       merged[key] = value
     end
+  end
+
+  local chunk = vim.tbl_get(incoming, "_meta", "terminal_output_delta", "data")
+  if type(chunk) == "string" and chunk ~= "" then
+    merged.output_chunks = merged.output_chunks or {}
+    table.insert(merged.output_chunks, chunk)
+
+    -- A permission request can merge the cached call again
+    merged._meta = vim.tbl_extend("force", {}, incoming._meta)
+    merged._meta.terminal_output_delta = nil
   end
   return merged
 end

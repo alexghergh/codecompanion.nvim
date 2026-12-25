@@ -195,6 +195,11 @@ end
 ---@param call table
 ---@return string|nil
 local function get_acp_output(call)
+  -- A streamed command can report only its exit code in rawOutput
+  if call.output_chunks then
+    return table.concat(call.output_chunks)
+  end
+
   if call.rawOutput ~= nil and call.rawOutput ~= vim.NIL then
     return call.rawOutput
   end

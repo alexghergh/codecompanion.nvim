@@ -123,6 +123,35 @@ T["Tool Calls"]["opens an HTTP tool call from its approval prompt"] = function()
   h.eq({ "**location**", "````", "London", "````", "", "**units**", "````", "celsius", "````" }, result.details)
 end
 
+T["Tool Calls"]["shows streamed output after an ACP command exits"] = function()
+  local lines = child.lua([[
+    local handler = require("codecompanion.interactions.chat.acp.handler").new(_G.chat)
+    handler:process_tool_call({
+      toolCallId = "2",
+      kind = "execute",
+      title = "git status",
+      status = "in_progress",
+      content = { { type = "terminal", terminalId = "2" } },
+    })
+    for _, chunk in ipairs({ "On bra", "nch main\n", "Working tree clean\n" }) do
+      handler:process_tool_call({
+        toolCallId = "2",
+        _meta = { terminal_output_delta = { terminal_id = "2", data = chunk } },
+      })
+    end
+    handler:process_tool_call({
+      toolCallId = "2",
+      status = "completed",
+      _meta = { terminal_exit = { terminal_id = "2", exit_code = 0 } },
+    })
+
+    vim.api.nvim_set_current_win(_G.chat.ui.winnr)
+    return _G.show_tool_call_on(vim.fn.search("git status", "n"))
+  ]])
+
+  h.expect_contains("On branch main\nWorking tree clean", table.concat(lines, "\n"))
+end
+
 T["Tool Calls"]["shows the diff of an ACP edit that has no output"] = function()
   local lines = child.lua([[
     local handler = require("codecompanion.interactions.chat.acp.handler").new(_G.chat)
