@@ -50,6 +50,8 @@ function Icons.apply(bufnr, line, status, opts)
   return api.nvim_buf_set_extmark(bufnr, CONSTANTS.NS_TOOL_ICONS, line, 0, {
     virt_text = { { config_entry.icon, config_entry.hl_group } },
     virt_text_pos = opts.virt_text_pos,
+    -- Tool summaries use inline icons. Approval feedback uses overlays.
+    line_hl_group = opts.virt_text_pos == "inline" and "CodeCompanionChatToolSummary" or nil,
     priority = math.max(opts.priority, 200),
   })
 end
